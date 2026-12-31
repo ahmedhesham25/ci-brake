@@ -1,0 +1,71 @@
+{
+  "$schema": "../../schema/config.v1.json",
+  "version": 1,
+  "github": {
+    "repository": "example-org/example-app",
+    "account": { "type": "organization", "login": "example-org" },
+    "defaultBranch": "main"
+  },
+  "accounting": {
+    "mode": "billing",
+    "availableFrom": "2027-01-12",
+    "staleAfterHours": 48,
+    "repositories": ["example-app"],
+    "minutesSku": "actions_linux"
+  },
+  "budget": {
+    "unit": "minutes",
+    "allowance": 3000,
+    "allocation": 2000,
+    "earlyPause": { "amount": 1200, "beforeDay": 16 },
+    "maxBilledUsd": 0,
+    "requireInFlight": true
+  },
+  "estimates": {
+    "start": 200,
+    "open-pr": 100,
+    "open-draft-pr": 20,
+    "ready-pr": 100,
+    "push": 40,
+    "dispatch": 40,
+    "rerun": 40,
+    "merge": 60,
+    "release": 150,
+    "recover": 60
+  },
+  "runaway": { "maxDaily": 400 },
+  "failures": {
+    "windowHours": 24,
+    "maxInWindow": 6,
+    "maxPerCommit": 2,
+    "maxRerunsPerRun": 1,
+    "ignore": [
+      {
+        "id": "draft-ready-gate",
+        "workflow": ".github/workflows/ci.yml",
+        "event": "pull_request",
+        "onlyFailedJob": "Ready gate",
+        "annotationPrefix": "ready-gate:",
+        "expires": "2027-02-28",
+        "approvedBy": "example-owner",
+        "approvedOn": "2027-01-05",
+        "reason": "The ready gate fails by design on draft pull requests."
+      }
+    ]
+  },
+  "health": { "workflows": [{ "file": "ci.yml", "event": "push" }] },
+  "concurrency": { "maxReadyPRs": 3, "excludeBots": true, "excludeLabels": ["no-ci"] },
+  "decision": { "ttlSeconds": 300, "maxFactsAgeSeconds": 600 },
+  "exceptions": [
+    {
+      "id": "january-partial-month-cap",
+      "approvedBy": "example-owner",
+      "approvedOn": "2027-01-12",
+      "reason": "Billing usage starts on 12 January, so January has no complete total; agent work may use up to 1,500 minutes above the 200 minutes already observed, and the early pause is lifted for it.",
+      "expires": "2027-01-31",
+      "intents": ["start", "open-pr", "ready-pr", "push", "merge"],
+      "overrides": ["budget.early_pause"],
+      "periodCap": { "period": "2027-01", "amount": 1500, "baseline": 200 }
+    }
+  ]
+}

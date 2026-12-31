@@ -1,0 +1,38 @@
+{
+  "$schema": "../../schema/config.v1.json",
+  "version": 1,
+  "github": {
+    "repository": "example-user/example-app",
+    "account": { "type": "user", "login": "example-user" }
+  },
+  "accounting": {
+    "mode": "estimated",
+    "staleAfterHours": 48,
+    "estimated": {
+      "prices": { "linux": 0.01, "windows": 0.02, "macos": 0.1 }
+    }
+  },
+  "budget": {
+    "unit": "usd",
+    "allowance": 10,
+    "allocation": 8,
+    "earlyPause": { "amount": 6, "beforeDay": 15 },
+    "pricePerMinute": 0.01
+  },
+  "estimates": {
+    "start": 30,
+    "open-pr": 15,
+    "open-draft-pr": 5,
+    "ready-pr": 15,
+    "push": 10,
+    "dispatch": 10,
+    "rerun": 10,
+    "merge": 10,
+    "release": 30,
+    "recover": 10
+  },
+  "runaway": { "maxDaily": 2 },
+  "failures": { "windowHours": 24, "maxInWindow": 5, "maxPerCommit": 2, "maxRerunsPerRun": 1 },
+  "health": { "workflows": [{ "file": "ci.yml", "event": "push" }] },
+  "concurrency": { "maxReadyPRs": 2, "excludeBots": true }
+}

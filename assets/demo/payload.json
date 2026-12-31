@@ -1,0 +1,7 @@
+{
+  "hook_event_name": "PreToolUse",
+  "session_id": "00000000-0000-4000-8000-000000000001",
+  "cwd": "/work/demo-app",
+  "tool_name": "Bash",
+  "tool_input": { "command": "gh pr ready 42" }
+}

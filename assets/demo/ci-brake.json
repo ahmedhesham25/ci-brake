@@ -1,0 +1,33 @@
+{
+  "$schema": "../../schema/config.v1.json",
+  "version": 1,
+  "github": {
+    "repository": "demo-org/demo-app",
+    "account": { "type": "organization", "login": "demo-org" },
+    "defaultBranch": "main"
+  },
+  "accounting": { "mode": "billing", "staleAfterHours": 48 },
+  "budget": {
+    "unit": "usd",
+    "allowance": 40,
+    "allocation": 30,
+    "pricePerMinute": 0.01,
+    "maxBilledUsd": 0
+  },
+  "estimates": {
+    "start": 100,
+    "open-pr": 50,
+    "open-draft-pr": 10,
+    "ready-pr": 50,
+    "push": 20,
+    "dispatch": 20,
+    "rerun": 20,
+    "merge": 20,
+    "release": 100,
+    "recover": 20
+  },
+  "runaway": { "maxDaily": 5 },
+  "failures": { "windowHours": 24, "maxInWindow": 5, "maxPerCommit": 2, "maxRerunsPerRun": 1 },
+  "health": { "workflows": [{ "file": "ci.yml", "event": "push" }] },
+  "concurrency": { "maxReadyPRs": 2, "excludeBots": true }
+}

@@ -1,0 +1,65 @@
+{
+  "name": "ci-brake",
+  "version": "0.1.0",
+  "description": "Ask before you spend: a CI budget and repository-health check for coding agents on GitHub Actions.",
+  "license": "Apache-2.0",
+  "author": "Ahmed Hesham (https://github.com/ahmedhesham25)",
+  "homepage": "https://github.com/ahmedhesham25/ci-brake#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ahmedhesham25/ci-brake.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ahmedhesham25/ci-brake/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "ci-brake": "dist/cli/bin.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "schema",
+    "examples",
+    "docs",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "CONTRIBUTING.md"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');for(const f of ['dist/cli/bin.js','dist/hooks/bin.js'])fs.chmodSync(f,0o755)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run build && npm test",
+    "pack:check": "npm run build && npm pack --dry-run"
+  },
+  "keywords": [
+    "github-actions",
+    "ci",
+    "budget",
+    "billing",
+    "coding-agents",
+    "claude-code",
+    "codex",
+    "guardrail"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}

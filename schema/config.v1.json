@@ -1,0 +1,798 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ci-brake:schema:config:v1",
+  "title": "ci-brake policy, version 1",
+  "description": "The owner's CI budget and repository-health policy. Unknown keys are errors and there are no default spending limits: an optional section that is absent disables its rule, and every report says so.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "github",
+    "accounting",
+    "budget"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path or URL of this schema, for editors."
+    },
+    "version": {
+      "const": 1,
+      "description": "Policy format version."
+    },
+    "github": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "account"
+      ],
+      "description": "Where runs, pull requests and billing usage are read.",
+      "properties": {
+        "repository": {
+          "type": "string",
+          "minLength": 1,
+          "description": "owner/name: runs, pull requests and the default branch are read here.",
+          "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"
+        },
+        "account": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "login"
+          ],
+          "description": "The account whose billing usage is read (billing mode).",
+          "properties": {
+            "type": {
+              "enum": [
+                "organization",
+                "user",
+                "enterprise"
+              ],
+              "description": "Organization billing is the supported path; user and enterprise billing are reported as experimental."
+            },
+            "login": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Account login.",
+              "pattern": "^[^\\s/]+$"
+            }
+          }
+        },
+        "defaultBranch": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Branch whose tip CI is the health signal. Default: the repository's default branch."
+        }
+      }
+    },
+    "accounting": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "staleAfterHours"
+      ],
+      "description": "How usage is read.",
+      "properties": {
+        "mode": {
+          "enum": [
+            "billing",
+            "estimated"
+          ],
+          "description": "billing: GitHub's billing usage API (authoritative totals). estimated: rebuilt from the repository's workflow jobs; never a billing total, and never a fallback."
+        },
+        "availableFrom": {
+          "$ref": "#/$defs/day",
+          "description": "First UTC day usage data exists for this account. A period that starts earlier is incomplete and pauses unless an owner period cap applies."
+        },
+        "staleAfterHours": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Usage with no newer reported day than this, while billable runs happen, is stale and pauses."
+        },
+        "repositories": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^/]+$"
+          },
+          "description": "Billing mode: count only usage of these repositories (names without the owner) toward the budget. Billed spend is always account-wide."
+        },
+        "minutesSku": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Required when budget.unit is minutes: the single normalized compute SKU all budgeted minutes belong to, e.g. actions_linux. Minutes on any other SKU make minute totals unknown.",
+          "pattern": "^[a-z0-9_]+$"
+        },
+        "estimated": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Estimated mode only.",
+          "properties": {
+            "prices": {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "type": "number",
+                "minimum": 0
+              },
+              "propertyNames": {
+                "minLength": 1
+              },
+              "description": "USD per minute by runner OS (linux, windows, macos) or by exact runner label. Required with budget.unit usd."
+            }
+          }
+        }
+      }
+    },
+    "budget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "allowance",
+        "allocation"
+      ],
+      "description": "Spending limits, in the budget unit. Every value is the owner's choice.",
+      "properties": {
+        "unit": {
+          "enum": [
+            "usd",
+            "minutes"
+          ],
+          "description": "Unit of every budget amount. usd is the usual choice and what ci-brake init writes; minutes is the explicit single-SKU choice (with accounting.minutesSku)."
+        },
+        "allowance": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Included allowance per period. Used for the reserve and included-usage figures."
+        },
+        "allocation": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The most automated work may consume per period (gross usage). Reaching it pauses."
+        },
+        "earlyPause": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "amount",
+            "beforeDay"
+          ],
+          "description": "Pause once amount is used before day beforeDay of the period.",
+          "properties": {
+            "amount": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Usage that pauses before beforeDay; at most the allocation."
+            },
+            "beforeDay": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 28,
+              "description": "Day of the month (UTC) from which the early pause no longer applies."
+            }
+          }
+        },
+        "maxBilledUsd": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Billing mode (required there): the largest allowed actual billed Actions spend this period, in USD. Above it everything pauses; 0 means any billed spend pauses. Must be omitted in estimated mode."
+        },
+        "pricePerMinute": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "USD mode (required there): converts minute estimates to USD."
+        },
+        "requireInFlight": {
+          "type": "boolean",
+          "description": "When true, a spending intent without an in-flight estimate pauses."
+        }
+      }
+    },
+    "estimates": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Owner-set minute estimates per spending intent. A caller's estimate can raise, never lower, these.",
+      "properties": {
+        "start": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a start is expected to use."
+        },
+        "open-pr": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a open-pr is expected to use."
+        },
+        "open-draft-pr": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a open-draft-pr is expected to use."
+        },
+        "ready-pr": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a ready-pr is expected to use."
+        },
+        "push": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a push is expected to use."
+        },
+        "dispatch": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a dispatch is expected to use."
+        },
+        "rerun": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a rerun is expected to use."
+        },
+        "merge": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a merge is expected to use."
+        },
+        "release": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a release is expected to use."
+        },
+        "recover": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Minutes a recover is expected to use."
+        }
+      }
+    },
+    "runaway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxDaily"
+      ],
+      "description": "Daily runaway guard.",
+      "properties": {
+        "maxDaily": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Most usage (in the budget unit) allowed on today or yesterday (UTC)."
+        }
+      }
+    },
+    "failures": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "windowHours",
+        "maxInWindow",
+        "maxPerCommit"
+      ],
+      "description": "Failed-run guard over a sliding window.",
+      "properties": {
+        "windowHours": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Length of the window, in hours."
+        },
+        "maxInWindow": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest allowed number of failed runs in the window."
+        },
+        "maxPerCommit": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest allowed number of failed runs on one commit in the window."
+        },
+        "maxRerunsPerRun": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest allowed number of re-runs of one run (run_attempt - 1) in the window."
+        },
+        "ignore": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ignoreRule"
+          },
+          "description": "Owner-approved, expiring rules that keep a failed run out of the counts."
+        }
+      }
+    },
+    "health": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workflows"
+      ],
+      "description": "Default branch health.",
+      "properties": {
+        "workflows": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Workflows whose runs on the default branch tip decide its health.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Workflow file, as a basename (ci.yml) or a path."
+              },
+              "event": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Only runs for this event count, e.g. push."
+              }
+            }
+          }
+        }
+      }
+    },
+    "concurrency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxReadyPRs"
+      ],
+      "description": "Ready-PR slots.",
+      "properties": {
+        "maxReadyPRs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Largest allowed number of open, ready (non-draft) PRs that count as slots."
+        },
+        "excludeBots": {
+          "type": "boolean",
+          "description": "Leave bot-authored PRs out of the count."
+        },
+        "excludeAuthors": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "Logins whose PRs do not count."
+        },
+        "onlyLabels": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "When set, only PRs carrying one of these labels count."
+        },
+        "excludeLabels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "PRs carrying one of these labels do not count."
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Decision lifetime.",
+      "properties": {
+        "ttlSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600,
+          "description": "How long a decision stays valid. Default 300."
+        },
+        "maxFactsAgeSeconds": {
+          "type": "number",
+          "minimum": 1,
+          "description": "Facts older than this at evaluation time pause. Default 600."
+        }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/exception"
+      },
+      "description": "Owner exceptions: explicit, attributed and expiring."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "budget": {
+            "properties": {
+              "unit": {
+                "const": "minutes"
+              }
+            },
+            "required": [
+              "unit"
+            ]
+          }
+        },
+        "required": [
+          "budget"
+        ]
+      },
+      "then": {
+        "properties": {
+          "accounting": {
+            "required": [
+              "minutesSku"
+            ]
+          },
+          "budget": {
+            "not": {
+              "required": [
+                "pricePerMinute"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "budget": {
+            "properties": {
+              "unit": {
+                "const": "usd"
+              }
+            },
+            "required": [
+              "unit"
+            ]
+          }
+        },
+        "required": [
+          "budget"
+        ]
+      },
+      "then": {
+        "properties": {
+          "accounting": {
+            "not": {
+              "required": [
+                "minutesSku"
+              ]
+            }
+          },
+          "budget": {
+            "required": [
+              "pricePerMinute"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "accounting": {
+            "properties": {
+              "mode": {
+                "const": "billing"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "accounting"
+        ]
+      },
+      "then": {
+        "properties": {
+          "accounting": {
+            "not": {
+              "required": [
+                "estimated"
+              ]
+            }
+          },
+          "budget": {
+            "required": [
+              "maxBilledUsd"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "accounting": {
+            "properties": {
+              "mode": {
+                "const": "estimated"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          }
+        },
+        "required": [
+          "accounting"
+        ]
+      },
+      "then": {
+        "properties": {
+          "accounting": {
+            "not": {
+              "required": [
+                "repositories"
+              ]
+            }
+          },
+          "budget": {
+            "not": {
+              "required": [
+                "maxBilledUsd"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "allOf": [
+          {
+            "properties": {
+              "accounting": {
+                "properties": {
+                  "mode": {
+                    "const": "estimated"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            },
+            "required": [
+              "accounting"
+            ]
+          },
+          {
+            "properties": {
+              "budget": {
+                "properties": {
+                  "unit": {
+                    "const": "usd"
+                  }
+                },
+                "required": [
+                  "unit"
+                ]
+              }
+            },
+            "required": [
+              "budget"
+            ]
+          }
+        ]
+      },
+      "then": {
+        "properties": {
+          "accounting": {
+            "required": [
+              "estimated"
+            ],
+            "properties": {
+              "estimated": {
+                "required": [
+                  "prices"
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "day": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "A UTC calendar day, YYYY-MM-DD."
+    },
+    "expires": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2}))?$",
+      "description": "Inclusive UTC end day (YYYY-MM-DD covers that whole day), or an exact ISO timestamp with a zone."
+    },
+    "intent": {
+      "enum": [
+        "start",
+        "open-pr",
+        "open-draft-pr",
+        "ready-pr",
+        "push",
+        "dispatch",
+        "rerun",
+        "merge",
+        "release",
+        "recover",
+        "cancel"
+      ]
+    },
+    "ignoreRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "workflow",
+        "onlyFailedJob",
+        "expires",
+        "approvedBy",
+        "approvedOn",
+        "reason"
+      ],
+      "description": "Keeps a failed run out of the failure counts when its one and only failed job is onlyFailedJob (and, with annotationPrefix, every failure annotation on it starts with the prefix).",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique id, shown in reports."
+        },
+        "workflow": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Workflow file, as a path (.github/workflows/ci.yml) or a basename (ci.yml)."
+        },
+        "event": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Only runs for this event match."
+        },
+        "onlyFailedJob": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The run's one and only failed job must have this name."
+        },
+        "annotationPrefix": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Every failure annotation on that job, ignoring the runner's generic exit-code line, must start with this."
+        },
+        "expires": {
+          "$ref": "#/$defs/expires"
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who approved the rule."
+        },
+        "approvedOn": {
+          "$ref": "#/$defs/day"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why the failure is expected."
+        }
+      }
+    },
+    "exception": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "approvedBy",
+        "approvedOn",
+        "reason",
+        "expires"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "overrides"
+          ]
+        },
+        {
+          "required": [
+            "periodCap"
+          ]
+        }
+      ],
+      "description": "An owner exception. Overridden codes stay visible in reports; it never disables a rule it does not name.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Unique id, shown in reports."
+        },
+        "approvedBy": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who approved the exception."
+        },
+        "approvedOn": {
+          "$ref": "#/$defs/day"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why it is needed."
+        },
+        "expires": {
+          "$ref": "#/$defs/expires"
+        },
+        "intents": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/intent"
+          },
+          "description": "Intents it applies to. Default: every intent."
+        },
+        "overrides": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "enum": [
+              "budget.allocation_reached",
+              "budget.early_pause",
+              "budget.estimate_exceeds_allocation",
+              "runaway.daily",
+              "failures.window",
+              "failures.per_commit",
+              "failures.reruns",
+              "main.failed",
+              "main.unvalidated",
+              "main.in_progress",
+              "concurrency.slots_full"
+            ]
+          },
+          "description": "Overridable reason codes this exception overrides."
+        },
+        "periodCap": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "period",
+            "amount",
+            "baseline"
+          ],
+          "description": "Authorizes consumption in one period: used = observed - baseline, and reaching amount pauses. In a partly covered period it stands in for the missing total. A cap whose amount + baseline exceeds the allocation must also override budget.allocation_reached and budget.estimate_exceeds_allocation.",
+          "properties": {
+            "period": {
+              "type": "string",
+              "pattern": "^\\d{4}-(0[1-9]|1[0-2])$",
+              "description": "UTC calendar month, YYYY-MM."
+            },
+            "amount": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Consumption authorized above the baseline, in the budget unit."
+            },
+            "baseline": {
+              "type": "number",
+              "minimum": 0,
+              "description": "Observed usage that predates the cap and does not count against it."
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,781 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ci-brake:schema:report:v1",
+  "title": "ci-brake report, version 1",
+  "description": "One decision for one intent. Consumers act on decision (or exitCode) and must not act after expiresAt. Additive fields keep the version.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "tool",
+    "decision",
+    "exitCode",
+    "intent",
+    "decidedAt",
+    "expiresAt",
+    "reasons",
+    "overridden",
+    "notices",
+    "rules",
+    "usage",
+    "health",
+    "failures",
+    "concurrency",
+    "estimate",
+    "exceptions",
+    "config",
+    "facts"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "kind": {
+      "description": "Set only in the CLI's --json output for one intent; the library's evaluate() leaves it out.",
+      "const": "report"
+    },
+    "tool": {
+      "type": "object",
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "const": "ci-brake"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    },
+    "decision": {
+      "enum": [
+        "proceed",
+        "wait",
+        "pause"
+      ]
+    },
+    "exitCode": {
+      "enum": [
+        0,
+        10,
+        20
+      ],
+      "description": "0 proceed, 10 wait, 20 pause."
+    },
+    "intent": {
+      "enum": [
+        "start",
+        "open-pr",
+        "open-draft-pr",
+        "ready-pr",
+        "push",
+        "dispatch",
+        "rerun",
+        "merge",
+        "release",
+        "recover",
+        "cancel"
+      ]
+    },
+    "decidedAt": {
+      "type": "string"
+    },
+    "expiresAt": {
+      "type": "string",
+      "description": "Do not act on the decision after this."
+    },
+    "reasons": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      },
+      "description": "Active findings with severity pause or wait."
+    },
+    "overridden": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {
+            "$ref": "#/$defs/finding"
+          }
+        ],
+        "type": "object",
+        "required": [
+          "exceptionId"
+        ],
+        "properties": {
+          "exceptionId": {
+            "type": "string"
+          }
+        }
+      },
+      "description": "Findings an active owner exception overrode."
+    },
+    "notices": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/finding"
+      }
+    },
+    "rules": {
+      "type": "object",
+      "required": [
+        "accounting",
+        "budget",
+        "runaway",
+        "failures",
+        "health",
+        "concurrency",
+        "estimate"
+      ],
+      "additionalProperties": {
+        "enum": [
+          "applied",
+          "not-applicable",
+          "disabled"
+        ]
+      }
+    },
+    "usage": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/usage"
+        }
+      ]
+    },
+    "health": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "branch",
+            "sha",
+            "state"
+          ],
+          "properties": {
+            "branch": {
+              "type": "string"
+            },
+            "sha": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "success",
+                "in_progress",
+                "failure",
+                "unvalidated",
+                "unknown"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "failures": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "windowHours",
+            "counted",
+            "ignored",
+            "worstCommit",
+            "maxReruns",
+            "truncated"
+          ],
+          "properties": {
+            "windowHours": {
+              "type": "number"
+            },
+            "counted": {
+              "type": "integer"
+            },
+            "ignored": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "runId",
+                  "ruleId"
+                ],
+                "properties": {
+                  "runId": {
+                    "type": "integer"
+                  },
+                  "ruleId": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "worstCommit": {
+              "anyOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "sha",
+                    "count"
+                  ],
+                  "properties": {
+                    "sha": {
+                      "type": "string"
+                    },
+                    "count": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              ]
+            },
+            "maxReruns": {
+              "type": "integer"
+            },
+            "truncated": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "concurrency": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "measured",
+            "supplied",
+            "used",
+            "limit",
+            "counted"
+          ],
+          "properties": {
+            "measured": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "supplied": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "used": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "limit": {
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "counted": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "estimate": {
+      "type": "object",
+      "required": [
+        "unit",
+        "suppliedMinutes",
+        "configuredMinutes",
+        "usedMinutes",
+        "amount",
+        "inFlightMinutes",
+        "inFlightAmount"
+      ],
+      "properties": {
+        "unit": {
+          "enum": [
+            "usd",
+            "minutes"
+          ]
+        },
+        "suppliedMinutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "configuredMinutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "usedMinutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "inFlightMinutes": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "inFlightAmount": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "exceptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "status",
+          "expires",
+          "approvedBy",
+          "applied"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "expired",
+              "out-of-period",
+              "not-applicable"
+            ]
+          },
+          "expires": {
+            "type": "string"
+          },
+          "approvedBy": {
+            "type": "string"
+          },
+          "applied": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "budget.allocation_reached",
+                "budget.early_pause",
+                "budget.estimate_exceeds_allocation",
+                "budget.cap_reached",
+                "budget.estimate_exceeds_cap",
+                "budget.billed_limit",
+                "runaway.daily",
+                "failures.window",
+                "failures.per_commit",
+                "failures.reruns",
+                "main.failed",
+                "main.unvalidated",
+                "main.unknown",
+                "main.in_progress",
+                "concurrency.slots_full",
+                "accounting.incomplete",
+                "accounting.missing_days",
+                "accounting.unavailable",
+                "accounting.stale",
+                "accounting.unsupported",
+                "accounting.contradictory",
+                "collect.failed",
+                "collect.truncated",
+                "auth.insufficient",
+                "facts.stale",
+                "facts.invalid",
+                "estimate.missing",
+                "estimate.in_flight_missing",
+                "rule.disabled",
+                "rule.unavailable",
+                "exception.applied",
+                "exception.expired",
+                "failures.ignored",
+                "ignore_rule.expired",
+                "accounting.estimated",
+                "accounting.experimental",
+                "accounting.no_usage_yet",
+                "estimate.in_flight_assumed_zero",
+                "config.untrusted",
+                "intent.never_blocked"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "config": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "kind",
+            "location",
+            "sha256",
+            "trusted"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "file",
+                "default-branch",
+                "inline"
+              ]
+            },
+            "location": {
+              "type": "string"
+            },
+            "ref": {
+              "type": "string"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "trusted": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "facts": {
+      "type": "object",
+      "required": [
+        "collectedAt",
+        "ageSeconds",
+        "sha256"
+      ],
+      "properties": {
+        "collectedAt": {
+          "type": "string"
+        },
+        "ageSeconds": {
+          "type": "number"
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "description": "Present only when the facts could not be used (missing, unreadable or invalid file): collectedAt and ageSeconds are then placeholders, not a collection time.",
+          "const": "unusable"
+        }
+      }
+    },
+    "evaluation": {
+      "description": "How the decision was made. live: at the real time. replay: at facts.collectedAt. demo: over synthetic facts. Only a live report is a decision to act on; a consumer should treat anything else (or a missing field) as not live.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "live",
+            "replay",
+            "demo"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": [
+        "code",
+        "severity",
+        "message"
+      ],
+      "properties": {
+        "code": {
+          "enum": [
+            "budget.allocation_reached",
+            "budget.early_pause",
+            "budget.estimate_exceeds_allocation",
+            "budget.cap_reached",
+            "budget.estimate_exceeds_cap",
+            "budget.billed_limit",
+            "runaway.daily",
+            "failures.window",
+            "failures.per_commit",
+            "failures.reruns",
+            "main.failed",
+            "main.unvalidated",
+            "main.unknown",
+            "main.in_progress",
+            "concurrency.slots_full",
+            "accounting.incomplete",
+            "accounting.missing_days",
+            "accounting.unavailable",
+            "accounting.stale",
+            "accounting.unsupported",
+            "accounting.contradictory",
+            "collect.failed",
+            "collect.truncated",
+            "auth.insufficient",
+            "facts.stale",
+            "facts.invalid",
+            "estimate.missing",
+            "estimate.in_flight_missing",
+            "rule.disabled",
+            "rule.unavailable",
+            "exception.applied",
+            "exception.expired",
+            "failures.ignored",
+            "ignore_rule.expired",
+            "accounting.estimated",
+            "accounting.experimental",
+            "accounting.no_usage_yet",
+            "estimate.in_flight_assumed_zero",
+            "config.untrusted",
+            "intent.never_blocked"
+          ]
+        },
+        "severity": {
+          "enum": [
+            "pause",
+            "wait",
+            "notice"
+          ]
+        },
+        "message": {
+          "type": "string"
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "usage": {
+      "type": "object",
+      "required": [
+        "unit",
+        "source",
+        "period",
+        "coverage",
+        "observed",
+        "periodToDate",
+        "today",
+        "yesterday",
+        "allowance",
+        "allocation",
+        "allocationRemaining",
+        "reserve",
+        "includedUsedUsd",
+        "billedUsd",
+        "cap",
+        "freshness"
+      ],
+      "properties": {
+        "unit": {
+          "enum": [
+            "usd",
+            "minutes"
+          ]
+        },
+        "source": {
+          "enum": [
+            "billing",
+            "estimated"
+          ]
+        },
+        "period": {
+          "type": "string"
+        },
+        "coverage": {
+          "type": "object",
+          "required": [
+            "from",
+            "through",
+            "complete",
+            "missingDays"
+          ],
+          "properties": {
+            "from": {
+              "type": "string"
+            },
+            "through": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "complete": {
+              "type": "boolean"
+            },
+            "missingDays": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "observed": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "periodToDate": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "today": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "yesterday": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "allowance": {
+          "type": "number"
+        },
+        "allocation": {
+          "type": "number"
+        },
+        "allocationRemaining": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "reserve": {
+          "type": "number"
+        },
+        "includedUsedUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "billedUsd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cap": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "exceptionId",
+                "period",
+                "amount",
+                "baseline",
+                "used",
+                "remaining"
+              ],
+              "properties": {
+                "exceptionId": {
+                  "type": "string"
+                },
+                "period": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "number"
+                },
+                "baseline": {
+                  "type": "number"
+                },
+                "used": {
+                  "type": "number"
+                },
+                "remaining": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        },
+        "freshness": {
+          "type": "object",
+          "required": [
+            "latestUsageDay",
+            "ageHours",
+            "recentBillableRun",
+            "status"
+          ],
+          "properties": {
+            "latestUsageDay": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "ageHours": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "recentBillableRun": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "status": {
+              "enum": [
+                "current",
+                "quiet",
+                "stale",
+                "unknown"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
