@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format is based
 on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 follows [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - Unreleased
+## [0.1.0] - 2026-12-31
 
 The first release. Requires Node.js 22 or later; no runtime dependencies.
 
@@ -115,3 +115,5 @@ The first release. Requires Node.js 22 or later; no runtime dependencies.
   files; a default-branch `--config` path must be a plain relative path.
 - The GitHub Actions recipe keeps the billing token out of pull-request
   jobs.
+
+[0.1.0]: https://github.com/ahmedhesham25/ci-brake/releases/tag/v0.1.0
