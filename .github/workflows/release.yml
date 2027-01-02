@@ -23,7 +23,6 @@ jobs:
     outputs:
       name: ${{ steps.meta.outputs.name }}
       version: ${{ steps.meta.outputs.version }}
-      publish: ${{ steps.registry.outputs.publish }}
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -59,21 +58,6 @@ jobs:
           fi
           echo "name=$name" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Check whether this version is already on npm
-        id: registry
-        env:
-          NAME: ${{ steps.meta.outputs.name }}
-          VERSION: ${{ steps.meta.outputs.version }}
-        run: |
-          set -euo pipefail
-          published="$(npm view "$NAME@$VERSION" version 2>/dev/null || true)"
-          if [ "$published" = "$VERSION" ]; then
-            echo "::notice::$NAME@$VERSION is already on npm; the checks run but nothing is published."
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
 
       - run: npm ci --ignore-scripts
       - run: npm run check
@@ -116,9 +100,15 @@ jobs:
 
   # Publishes the tarball built and tested above. No repository code, build
   # or dev dependency runs in the job that holds id-token: write.
+  #
+  # Whether to publish is decided in this job, after the environment approval
+  # and just before `npm publish`, not in verify: re-running failed jobs reuses
+  # verify's outputs from the first attempt, and an approval can wait for days.
+  # If npm already has this version with this tarball's contents, the job
+  # succeeds without publishing; with other contents, or when the registry
+  # cannot be read, it fails.
   publish:
     needs: verify
-    if: needs.verify.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment:
@@ -152,7 +142,80 @@ jobs:
           SHA256: ${{ needs.verify.outputs.sha256 }}
         run: echo "$SHA256  $FILE" | sha256sum -c -
 
+      - name: Check whether npm already has this version
+        id: registry
+        env:
+          NAME: ${{ needs.verify.outputs.name }}
+          VERSION: ${{ needs.verify.outputs.version }}
+          FILE: ${{ needs.verify.outputs.name }}-${{ needs.verify.outputs.version }}.tgz
+        shell: node {0}
+        run: |
+          // Sets publish=true only when the registry clearly answers that the
+          // version does not exist. A registry error is never read as "not
+          // published". Tested in test/release/release-workflow.spec.ts.
+          (async () => {
+            const { createHash } = await import('node:crypto');
+            const { readFileSync, appendFileSync } = await import('node:fs');
+            const { NAME, VERSION, FILE, GITHUB_OUTPUT } = process.env;
+            const registry = (process.env.REGISTRY_URL || 'https://registry.npmjs.org').replace(/\/+$/, '');
+            const retryMs = Number(process.env.RETRY_DELAY_MS || 5000);
+            const fail = (message) => {
+              console.log(`::error::${message}`);
+              process.exit(1);
+            };
+            const output = (value) => appendFileSync(GITHUB_OUTPUT, `publish=${value}\n`);
+            const integrity = `sha512-${createHash('sha512').update(readFileSync(FILE)).digest('base64')}`;
+            const url = `${registry}/${encodeURIComponent(NAME).replace(/^%40/, '@')}`;
+
+            let doc;
+            let notFound = false;
+            for (let attempt = 1; ; attempt++) {
+              let problem;
+              let transient = true;
+              try {
+                const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(30000) });
+                if (res.status === 404) notFound = true;
+                else if (res.ok) doc = await res.json();
+                else {
+                  problem = `HTTP ${res.status}`;
+                  transient = res.status >= 500 || res.status === 429;
+                }
+              } catch (err) {
+                problem = err instanceof Error ? err.message : String(err);
+              }
+              if (notFound || doc !== undefined) break;
+              if (!transient || attempt >= 3) {
+                fail(`Could not read ${url} (${problem}), so it is not known whether ${NAME}@${VERSION} is on npm.`);
+              }
+              await new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
+            }
+
+            if (!notFound && (doc === null || typeof doc !== 'object' || typeof doc.versions !== 'object' || doc.versions === null)) {
+              if (doc && doc.time && doc.time.unpublished) {
+                fail(`${NAME} was unpublished from npm; check the package on npmjs.com before releasing.`);
+              }
+              fail(`Unexpected answer from ${url}: no versions list.`);
+            }
+            const entry = notFound ? undefined : doc.versions[VERSION];
+            if (entry === undefined) {
+              if (!notFound && doc.time && doc.time[VERSION]) {
+                fail(`${NAME}@${VERSION} was published and then unpublished; npm does not accept that version again.`);
+              }
+              console.log(`${NAME}@${VERSION} is not on npm; publishing ${FILE} (${integrity}).`);
+              output('true');
+            } else if (entry.dist && entry.dist.integrity === integrity) {
+              console.log(`::notice::${NAME}@${VERSION} is already on npm with this tarball's contents (${integrity}); nothing is published.`);
+              output('false');
+            } else {
+              fail(`${NAME}@${VERSION} is already on npm with different contents: the registry has ${(entry.dist && entry.dist.integrity) || 'no integrity'}, the tested tarball is ${integrity}.`);
+            }
+          })().catch((err) => {
+            console.log(`::error::${err instanceof Error ? err.message : String(err)}`);
+            process.exit(1);
+          });
+
       - name: Publish
+        if: steps.registry.outputs.publish == 'true'
         env:
           FILE: ${{ needs.verify.outputs.name }}-${{ needs.verify.outputs.version }}.tgz
         run: npm publish "./$FILE" --provenance --ignore-scripts
