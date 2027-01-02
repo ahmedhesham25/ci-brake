@@ -13,8 +13,27 @@ Maintainer notes. Not shipped in the npm package.
    checks that the repository is public, the tag matches `package.json` and
    the commit is on `main`; runs the full check; installs and runs the packed
    tarball; then publishes exactly that tarball with npm trusted publishing
-   and provenance. The tarball's sha256 is in the run summary. If the version
-   is already on npm, the run checks but does not publish.
+   and provenance. The tarball's sha256 is in the run summary.
+4. Approve the `npm` environment. The publish job then reads the registry
+   itself, just before publishing: if the version is already on npm with
+   this tarball's contents, it succeeds without publishing; if it is there
+   with other contents, or the registry cannot be read, it fails and
+   publishes nothing.
+
+## Re-running a release
+
+Either re-run button is safe: the publish job makes its own registry check
+after the approval, so a re-run of failed jobs, which reuses the verify
+job's outputs, cannot act on a stale answer. Two limits:
+
+- A re-run uses the workflow file of the tagged commit, not of `main`. The
+  `v0.1.0` run predates this check: re-run all of its jobs, not only the
+  failed ones, so that its verify job reads the registry again.
+- The tested tarball is kept for 7 days. After that, re-run all jobs.
+- npm's CDN can serve a package's version list up to 5 minutes old. If a
+  publish may have reached npm although the job failed, wait 5 minutes
+  before re-running, or the re-run may try again and fail with
+  "cannot publish over the previously published versions".
 
 ## One-time setup (before the first release)
 
@@ -32,7 +51,8 @@ Maintainer notes. Not shipped in the npm package.
   from your machine: build the tarball from the tagged commit as in step 2,
   check its sha256, `npm publish ./ci-brake-X.Y.Z.tgz` and answer the 2FA
   prompt. That version carries no provenance attestation. Then push the tag:
-  the workflow runs its checks and skips publishing.
+  the workflow runs its checks, and after the approval the publish job finds
+  the same tarball on npm and publishes nothing.
 - **After the first publish**: on npmjs.com, package Settings → Publishing
   access → "Require two-factor authentication and disallow tokens"; and,
   shortly before the next release (a new trusted-publisher configuration
